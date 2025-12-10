@@ -1,0 +1,283 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8"/>
+  <title>Clothing Inventory</title>
+
+  <style>
+
+  /* -------- GLOBAL STYLE -------- */
+  body {
+    font-family: "Segoe UI", Arial, sans-serif;
+    margin: 20px;
+    background: linear-gradient(to bottom right, #003366, #0a74c9, #6ec6ff);
+    color: #ffffff;
+  }
+
+  h1, h2 {
+    text-shadow: 1px 1px 3px rgba(0,0,0,0.4);
+  }
+
+  h1::before { content: "👕 "; }
+  h2::before { content: "✨ "; }
+
+  a {
+    color: #b3e5ff;
+    font-weight: bold;
+  }
+
+  /* -------- CARDS -------- */
+  .card {
+    background: rgba(255,255,255,0.15);
+    border: 1px solid rgba(255,255,255,0.25);
+    padding: 15px;
+    margin-bottom: 15px;
+    border-radius: 10px;
+    backdrop-filter: blur(8px);
+    box-shadow: 0 3px 8px rgba(0,0,0,0.3);
+  }
+
+  /* -------- INPUT & BUTTONS -------- */
+  input {
+    padding: 8px;
+    margin: 4px;
+    border-radius: 6px;
+    border: none;
+    background: rgba(255,255,255,0.8);
+    font-size: 14px;
+  }
+
+  button {
+    padding: 8px 14px;
+    background: #0a74c9;
+    border: none;
+    color: white;
+    font-weight: bold;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: 0.2s;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+  }
+
+  button:hover {
+    background: #005bb5;
+    transform: scale(1.05);
+  }
+
+  /* -------- RESULTS -------- */
+  .error {
+    color: #ff8080;
+    font-weight: bold;
+    margin-top: 10px;
+  }
+
+  .success {
+    color: #a6ffae;
+    font-weight: bold;
+  }
+
+  #weatherResult, #convertResult {
+    margin-top: 10px;
+    padding: 8px;
+    border-radius: 6px;
+    background: rgba(0,0,0,0.25);
+  }
+
+  /* -------- INVENTORY ITEMS -------- */
+  #items .card strong {
+    font-size: 16px;
+  }
+
+
+  </style>
+</head>
+
+<body>
+
+<h1>Clothing Inventory</h1>
+
+<div>
+  <a href="/auth/github">Login with GitHub</a> |
+  <a href="/auth/logout">Logout</a>
+</div>
+
+<!-- ADD ITEM -->
+<h2>Add Item</h2>
+<div class="card">
+  <input id="sku" placeholder="SKU" />
+  <input id="name" placeholder="Name" />
+  <input id="price" type="number" placeholder="Price" />
+  <input id="currency" placeholder="Currency (USD)" value="USD" />
+  <input id="quantity" type="number" placeholder="Quantity" />
+  <input id="minThreshold" type="number" placeholder="Min threshold" value="5" />
+  <button id="addBtn">Add</button>
+</div>
+
+<!-- INVENTORY -->
+<h2>Inventory</h2>
+<div id="items"></div>
+
+<!-- UTILITIES -->
+<h2>Utilities</h2>
+
+<!-- WEATHER -->
+<div class="card">
+  <input id="city" placeholder="City (e.g., Colombo)" />
+  <button id="weatherBtn">Check Weather</button>
+  <div id="weatherResult"></div>
+</div>
+
+<!-- CURRENCY -->
+<div class="card">
+  <input id="amount" type="number" placeholder="Amount" value="10" />
+  <input id="from" placeholder="From Currency" value="USD" />
+  <input id="to" placeholder="To Currency" value="LKR" />
+  <button id="convertBtn">Convert</button>
+  <div id="convertResult"></div>
+</div>
+
+<script>
+const APP_API_KEY = "af1c36473f80647151c18cc5879a132106e439653b009234e2223833b4eed58a";
+
+function getHeaders() {
+  return {
+    "x-api-key": APP_API_KEY,
+    "Content-Type": "application/json"
+  };
+}
+
+/* ---------------- INVENTORY ---------------- */
+
+async function fetchItems() {
+  const res = await fetch("/inventory", { headers: getHeaders() });
+  const data = await res.json();
+
+  const container = document.getElementById("items");
+  container.innerHTML = "";
+
+  if (data.error) {
+    container.innerHTML = `<div class="error">${data.error}</div>`;
+    return;
+  }
+
+  data.forEach(item => {
+    const div = document.createElement("div");
+    div.className = "card";
+    div.innerHTML = `
+      <strong>${item.name}</strong> (SKU: ${item.sku})<br>
+      Price: ${item.price} ${item.currency}<br>
+      Quantity: ${item.quantity}<br>
+      <button onclick="sellItem('${item._id}')">Sell 1</button>
+      <button onclick="deleteItem('${item._id}')">Delete</button>
+    `;
+    container.appendChild(div);
+  });
+}
+
+async function addItem() {
+ const payload = {
+    sku: document.getElementById("sku").value,
+    name: document.getElementById("name").value,
+    price: parseFloat(document.getElementById("price").value),
+    currency: document.getElementById("currency").value,
+    quantity: parseInt(document.getElementById("quantity").value),
+    minThreshold: parseInt(document.getElementById("minThreshold").value)
+};
+
+
+  await fetch("/inventory", {
+    method: "POST",
+    headers: getHeaders(),
+    body: JSON.stringify(payload)
+  });
+
+  fetchItems();
+}
+
+async function sellItem(id) {
+  await fetch("/inventory/sale", {
+    method: "POST",
+    headers: getHeaders(),
+    body: JSON.stringify({ itemId: id, quantity: 1 })
+  });
+  fetchItems();
+}
+
+async function deleteItem(id) {
+  await fetch(`/inventory/${id}`, {
+    method: "DELETE",
+    headers: getHeaders()
+  });
+  fetchItems();
+}
+
+addBtn.onclick = addItem;
+
+/* ---------------- WEATHER ---------------- */
+
+document.getElementById("weatherBtn").onclick = async () => {
+  const city = document.getElementById("city").value.trim();
+  const result = document.getElementById("weatherResult");
+
+  if (!city) {
+    result.innerHTML = `<div class="error">Enter a city</div>`;
+    return;
+  }
+
+  result.textContent = "Loading...";
+
+  try {
+    const res = await fetch(`/api/weather?city=${encodeURIComponent(city)}`);
+
+    const data = await res.json();
+
+    if (data.error) {
+      result.innerHTML = `<div class="error">${data.error}</div>`;
+      return;
+    }
+
+    result.innerHTML = `
+      <strong>${data.location.name}, ${data.location.country}</strong><br>
+      Temperature: ${data.current.temp_c}°C<br>
+      Condition: ${data.current.condition.text}
+    `;
+  } catch (err) {
+    result.innerHTML = `<div class="error">Server request failed</div>`;
+  }
+};
+
+
+/* ---------------- CURRENCY (FULLY FIXED) ---------------- */
+
+document.getElementById("convertBtn").onclick = async () => {
+  const amount = document.getElementById("amount").value;
+  const from = document.getElementById("from").value;
+  const to = document.getElementById("to").value;
+
+  const result = document.getElementById("convertResult");
+  result.textContent = "Loading...";
+
+  try {
+    const res = await fetch(`/api/exchange?from=${from}&to=${to}&amount=${amount}`);
+    const data = await res.json();
+
+    if (data.error) {
+      result.innerHTML = `<div class="error">${data.error}</div>`;
+      return;
+    }
+
+    result.innerHTML = `
+      <strong>${amount} ${from}</strong> = 
+      <strong>${data.result} ${to}</strong>
+    `;
+  } catch (err) {
+    result.innerHTML = `<div class="error">Server request failed</div>`;
+  }
+};
+
+fetchItems();
+</script>
+
+
+</body>
+</html>
